@@ -293,3 +293,15 @@ def test_plan_income_spending_and_changes_grow_each_year(conn, client):
     assert conn.execute("SELECT growth FROM plan_items").fetchone()[0] == 50
     html = client.get("/plan").get_data(as_text=True)
     assert 'name="plan_income_growth" inputmode="decimal" value="10.0"' in html and "Grows % a year" in html
+
+
+def test_a_change_can_happen_once_a_year(conn, client):
+    plan(conn, income=1000, fixed=1000, flex=0, nonmonthly=0, buffer=0, start=0.0, backups=())
+    conn.commit()
+    client.post("/plan/settings", data={"plan_through": "2029-11"})
+    client.post("/plan/items/save", data={"label": "Spring break", "direction": "less", "amount": "2500", "growth": "10",
+                                          "start_month": "2027-03", "yearly": "1"})
+    rows = {r["key"]: r["net"] for r in budgeting.project(conn, today=date(2026, 11, 15))["rows"]}
+    assert rows["2027-03"] == -2500 and rows["2027-04"] == 0 and rows["2028-02"] == 0
+    assert abs(rows["2028-03"] + 2750) < 0.01  # a year on, 10% more
+    assert "Every year" in client.get("/plan").get_data(as_text=True)

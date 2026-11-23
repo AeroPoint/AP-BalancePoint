@@ -486,7 +486,8 @@ def plan_month(values, items, key):
     income_step = (1 + (values.get("plan_income_growth") or 0) / 100) ** years
     spend_step = (1 + (values.get("plan_spending_growth") or 0) / 100) ** years
     active = [{**i, "now": i["amount"] * (1 + (i.get("growth") or 0) / 100) ** _years_between(i["start_month"], key)}
-              for i in items if i["start_month"] <= key and (i["end_month"] or "9999-12") >= key]
+              for i in items if i["start_month"] <= key and (i["end_month"] or "9999-12") >= key
+              and (not i.get("yearly") or i["start_month"][5:] == key[5:])]
     adjust = sum(i["now"] for i in active)
     spend = ((values["plan_fixed"] or 0) + max(values["flex_target"] or 0, 0) + (values["plan_nonmonthly"] or 0)) * spend_step
     saving = values["savings"] if values["mode"] == "savings" else 0.0

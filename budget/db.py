@@ -133,7 +133,8 @@ CREATE TABLE IF NOT EXISTS plan_items (
     start_month TEXT NOT NULL,                  -- YYYY-MM
     end_month   TEXT,                           -- YYYY-MM, inclusive; NULL = ongoing
     category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,  -- spending inside this category's target
-    growth      REAL                            -- % a year it grows from its first month (a raise, inflation)
+    growth      REAL,                           -- % a year it grows from its first month (a raise, inflation)
+    yearly      INTEGER NOT NULL DEFAULT 0      -- 1 = only in its first month's month each year (a yearly trip)
 );
 
 -- Fixed-term loans. From counts_from on, an account's balance is calculated from its loans
@@ -351,6 +352,8 @@ def migrate(conn):
         conn.execute("ALTER TABLE plan_items ADD COLUMN category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL")
     if "growth" not in _columns(conn, "plan_items"):
         conn.execute("ALTER TABLE plan_items ADD COLUMN growth REAL")
+    if "yearly" not in _columns(conn, "plan_items"):
+        conn.execute("ALTER TABLE plan_items ADD COLUMN yearly INTEGER NOT NULL DEFAULT 0")
     existing = _columns(conn, "rules")
     for column in ("leave_uncategorized", "allow_split"):
         if column not in existing:

@@ -345,3 +345,16 @@ def test_retirement_the_money_lasts_or_runs_out_and_what_it_takes(conn, client):
     assert "does the money last?" in html and "Social Security" in html and "The first year:" in html
     client.post("/projection/retire", data={"delete_income": "1"})
     assert projection.load_setup(conn)["retire"]["incomes"] == []
+
+
+def test_a_sale_can_keep_part_in_another_account(conn):
+    fund = account(conn, "Fund", "brokerage")
+    cash = account(conn, "Savings", "savings")
+    balance(conn, fund, "2026-10", 0.01)
+    balance(conn, cash, "2026-10", 0.01)
+    conn.commit()
+    zero = {str(a): {"rate": "0", "vol": "0"} for a in (fund, cash)}
+    setup = {"years": 1, "plan": False, "accounts": zero,
+             "lumps": [{"label": "Sale", "month": "2027-03", "amount": 100_000, "into": str(fund), "keep": 20_000, "keep_into": str(cash)}]}
+    row = projection.project(conn, setup, TODAY, runs=5)["rows"][0]["accounts"]
+    assert abs(row[cash] - 20_000.01) < 0.001 and abs(row[fund] - 80_000.01) < 0.001

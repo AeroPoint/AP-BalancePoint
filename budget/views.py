@@ -335,7 +335,8 @@ def save_projection_lump():
     else:
         lumps.append({"label": " ".join(form.get("label", "").split()), "month": _month_input(form.get("month")) or "",
                       "amount": _money_input(form.get("amount")), "costs": form.get("costs", "").strip().rstrip("%"),
-                      "into": form.get("into", ""), "payoff": form.get("payoff", ""), "property": form.get("property", "")})
+                      "into": form.get("into", ""), "payoff": form.get("payoff", ""), "property": form.get("property", ""),
+                      "keep": _money_input(form.get("keep")), "keep_into": form.get("keep_into", "")})
     setup["lumps"] = lumps
     projection.save_setup(conn, setup)
     conn.commit()
@@ -440,12 +441,13 @@ def save_plan_item():
         growth = round(float(form.get("growth", "").strip().rstrip("%")), 2) if form.get("growth", "").strip() else None
     except ValueError:
         growth = None
+    yearly = int(form.get("yearly") == "1")
     if iid:
-        conn.execute("UPDATE plan_items SET label = ?, amount = ?, start_month = ?, end_month = ?, category_id = ?, growth = ? WHERE id = ?",
-                     (label, amount, start, end, category, growth, iid))
+        conn.execute("UPDATE plan_items SET label = ?, amount = ?, start_month = ?, end_month = ?, category_id = ?, growth = ?, yearly = ? WHERE id = ?",
+                     (label, amount, start, end, category, growth, yearly, iid))
     else:
-        conn.execute("INSERT INTO plan_items (label, amount, start_month, end_month, category_id, growth) VALUES (?, ?, ?, ?, ?, ?)",
-                     (label, amount, start, end, category, growth))
+        conn.execute("INSERT INTO plan_items (label, amount, start_month, end_month, category_id, growth, yearly) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (label, amount, start, end, category, growth, yearly))
     conn.commit()
     return redirect(url_for(".plan") + "#changes")
 

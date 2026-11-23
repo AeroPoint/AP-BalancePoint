@@ -555,6 +555,8 @@ shortfall comes from backup accounts in the order you pick (say savings, then a 
 each down to its own "keeping at least" amount (blank means it can be emptied), and the page shows when
 that starts and how much each one gives. The Overview warns when a backup is below its amount.
 
+A change marked **Every year** happens only in its first month's month each year (a spring break trip).
+
 **Income grows** and **Spending grows** (% a year) raise the regular income and the planned spending
 each year from the plan's start, and each expected change can grow by its own % a year from its first month
 (a second income's raises, childcare rising with inflation).
@@ -608,7 +610,8 @@ stops at retirement.
 **Money going in** sets, per account, a monthly amount (blank: what paychecks have put in lately), a raise
 each year, and from/until months: a 401(k) growing with raises, or an HSA maxed each year until retirement.
 **Lump sums** are one-time events: a property sale (the price less selling costs and the loan's remaining
-balance goes into an account, the loan is paid off, the property's value drops by the price) or a windfall. It reruns the same futures
+balance goes into an account, part of it optionally kept in another, like cash in savings; the loan is paid
+off, and the property's value drops by the price) or a windfall. It reruns the same futures
 with the amount added each month (on top of the Plan) and finds the smallest that gets there.
 
 ### The month forecast

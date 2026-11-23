@@ -201,19 +201,21 @@
 <section class="panel" id="changes">
   <div class="panel-head">
     <h2>Changes you expect</h2>
-    <p class="muted">Anything that makes a month different from the plan above: income that stops or starts, a cost that ends, a planned purchase (same first and last month).
+    <p class="muted">Anything that makes a month different from the plan above: income that stops or starts, a cost that ends, a planned purchase (same first and last month),
+      or a yearly one like a spring break trip ("Every year": only in its first month's month, each year through its last).
       Spending with a fixed or flexible category comes out of that month's target: the Overview's month forecast counts it as still coming until a charge like it shows up, and it doesn't change the plan below. Anything else (no category, or a non-monthly one) is on top of the plan.</p>
   </div>
   {% if plan_items %}
   <div class="table-wrap">
     <table class="ledger rules">
-      <thead><tr><th>Change</th><th class="num">Per month</th><th class="num">Grows % a year</th><th>Comes out of</th><th>From</th><th>Through</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+      <thead><tr><th>Change</th><th class="num">Per month</th><th class="num">Grows % a year</th><th>Every year</th><th>Comes out of</th><th>From</th><th>Through</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
       <tbody>
         {% for i in plan_items %}
         <tr>
           <td><input form="item-{{ i.id }}" name="label" value="{{ i.label }}" aria-label="Change"></td>
           <td><input form="item-{{ i.id }}" name="amount" inputmode="decimal" value="{{ '%.0f'|format(i.amount) }}" aria-label="Amount per month; negative is less money"></td>
           <td><input form="item-{{ i.id }}" name="growth" inputmode="decimal" size="4" value="{{ i.growth if i.growth is not none else '' }}" placeholder="0" aria-label="Grows % a year"></td>
+          <td><label class="check"><input type="checkbox" form="item-{{ i.id }}" name="yearly" value="1"{% if i.yearly %} checked{% endif %}><span class="visually-hidden">Every year, in its first month</span></label></td>
           <td>{% if i.amount < 0 %}<select form="item-{{ i.id }}" name="category_id" aria-label="Comes out of">{{ target_options(i.category_id) }}</select>{% endif %}</td>
           <td><input form="item-{{ i.id }}" type="month" name="start_month" value="{{ i.start_month }}" aria-label="From"></td>
           <td><input form="item-{{ i.id }}" type="month" name="end_month" value="{{ i.end_month or '' }}" aria-label="Through"></td>
@@ -239,6 +241,7 @@
     </label>
     <label class="field"><span>Per month</span><input name="amount" inputmode="decimal" required placeholder="450"></label>
     <label class="field"><span>Grows % a year</span><input name="growth" inputmode="decimal" size="4" placeholder="0"></label>
+    <label class="check"><input type="checkbox" name="yearly" value="1"> Every year, in its first month</label>
     <label class="field"><span>Comes out of</span><select name="category_id">{{ target_options(None) }}</select></label>
     <label class="field"><span>From</span><input type="month" name="start_month" required value="{{ this_month }}"></label>
     <label class="field"><span>Through</span><input type="month" name="end_month"></label>

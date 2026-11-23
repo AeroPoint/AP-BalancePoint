@@ -182,9 +182,10 @@ def _month_ok(value):
 
 
 def lump_sums(setup, ids):
-    """One-time events, cleaned up: [{label, month, amount, costs (%), into, payoff (loan id), property (account id)}].
-    A sale: the price less costs and what's still owed on the loan goes into `into`, the loan is paid off, and
-    the property's value drops by the price. A windfall: just an amount into an account."""
+    """One-time events, cleaned up: [{label, month, amount, costs (%), into, payoff (loan id), property (account id),
+    keep, keep_into}]. A sale: the price less costs and what's still owed on the loan goes into `into` (except
+    `keep` of it, which goes into `keep_into`, like cash held in savings), the loan is paid off, and the
+    property's value drops by the price. A windfall: just an amount into an account."""
     out = []
     for e in setup.get("lumps") or []:
         amount = _number(e.get("amount"), 0, 1e10)
@@ -194,8 +195,10 @@ def lump_sums(setup, ids):
             continue
         payoff = int(e["payoff"]) if str(e.get("payoff") or "").isdigit() and int(e["payoff"]) in ids else None
         prop = int(e["property"]) if str(e.get("property") or "").isdigit() and int(e["property"]) in ids else None
+        keep_into = int(e["keep_into"]) if str(e.get("keep_into") or "").isdigit() and int(e["keep_into"]) in ids else None
         out.append({"label": str(e.get("label") or "Lump sum")[:80], "month": month, "amount": amount,
-                    "costs": _number(e.get("costs"), 0, 50) or 0.0, "into": into, "payoff": payoff, "property": prop})
+                    "costs": _number(e.get("costs"), 0, 50) or 0.0, "into": into, "payoff": payoff, "property": prop,
+                    "keep": (_number(e.get("keep"), 0, 1e10) or 0.0) if keep_into else 0.0, "keep_into": keep_into})
     return sorted(out, key=lambda e: e["month"])
 
 
@@ -423,7 +426,10 @@ def project(conn, setup=None, today=None, runs=RUNS):
                     owed = e["owed"] if "owed" in e else bal[e["payoff"]]
                     bal[e["payoff"]] = 0.0
                 e["net"] = e["amount"] * (1 - e["costs"] / 100) - owed
-                bal[e["into"]] += e["net"]
+                kept = min(e["keep"], max(e["net"], 0.0))
+                bal[e["into"]] += e["net"] - kept
+                if kept:
+                    bal[e["keep_into"]] += kept
                 if e["property"] is not None:
                     bal[e["property"]] = max(bal[e["property"]] - e["amount"], 0.0)
             if with_plan and plan_acct in bal:

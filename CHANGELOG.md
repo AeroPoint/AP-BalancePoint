@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Plan: a change can happen once a year ("Every year": only in its first month's month), like a spring break trip.
+- Projection lump sums can keep part of the money in another account (cash held in savings at a sale).
+
 ## [0.4.0] - 2026-11-22
 
 ### Added
