@@ -2124,8 +2124,17 @@ def _notify_form(saved):
         saved["ntfy_login"] = bool(login)
     if isinstance(saved.get("to"), list):
         saved["to"] = ", ".join(saved["to"])
+    if saved.get("push_url"):
+        saved["push_url"], login = notify.strip_login(saved["push_url"])
+        saved["push_login"] = bool(login)
+    from . import push
+
     defaults = {"method": "email", "when": "warnings", "weekday": "monday", "smtp_host": "smtp.gmail.com",
-                "smtp_port": 587, "app_url": request.host_url.rstrip("/")}
+                "smtp_port": 587, "app_url": request.host_url.rstrip("/"), "push_alerts": list(push.KINDS),
+                **{k: f"{v:g}" for k, v in push.DEFAULTS.items()}}
+    for key in push.DEFAULTS:
+        if isinstance(saved.get(key), (int, float)):
+            saved[key] = f"{saved[key]:g}"
     return {**defaults, **{k: v for k, v in saved.items() if v not in (None, "")}}
 
 
@@ -2151,6 +2160,20 @@ def _notify_raw(form, saved):
         if old and notify.strip_login(url)[1] is None and notify.strip_login(old)[0] == url:
             url = old  # the page never shows a user:password in the link; the same link keeps it
         raw["ntfy_url"] = url
+    from . import push
+
+    url = (form.get("push_url") or "").strip()
+    if url:
+        old = (saved or {}).get("push_url")
+        if old and notify.strip_login(url)[1] is None and notify.strip_login(old)[0] == url:
+            url = old
+        raw["push_url"] = url
+    if form.get("push_form"):  # the page's checkboxes (unticked ones aren't sent at all)
+        raw["push_alerts"] = [k for k in push.KINDS if form.get(f"push_{k}")]
+    for key in push.DEFAULTS:
+        value = (form.get(key) or "").strip().lstrip("$").replace(",", "")
+        if value:
+            raw[key] = float(value) if value.replace(".", "", 1).isdigit() else value
     return raw
 
 
@@ -2169,11 +2192,15 @@ def _notify_page(form=None, error=None, status=200):
     data_dir = _sf_data_dir()
     password = ("env" if os.environ.get(notify.PASSWORD_ENV)
                 else "saved" if notify.password_path(data_dir).exists() else None)
+    from . import push
+
+    token = "env" if os.environ.get(push.TOKEN_ENV) else "saved" if push.token_path(data_dir).exists() else None
     return render_template(
         "notifications.html", toml=toml, toml_path=settings.path, cfg=cfg, error=error,
         line=notify.describe(cfg) if cfg else None, saved=bool(saved),
         form=form if form is not None else _notify_form(saved), password=password,
-        weekdays=notify.WEEKDAYS, env_name=notify.PASSWORD_ENV,
+        weekdays=notify.WEEKDAYS, env_name=notify.PASSWORD_ENV, token=token, token_env=push.TOKEN_ENV,
+        push_kinds=push.KIND_LABELS, push_on=bool(cfg and push.target(cfg)),
     ), status
 
 
@@ -2209,6 +2236,8 @@ def notifications_save():
         except personal.PersonalConfigError as exc:
             form = {k: v for k, v in request.form.items() if k not in ("password", "remove_password", "action")}
             form["ntfy_url"] = notify.strip_login(form.get("ntfy_url") or "")[0]
+            form["push_url"] = notify.strip_login(form.get("push_url") or "")[0]
+            form["push_alerts"] = raw.get("push_alerts", [])
             return _notify_page(form, str(exc), 400)
         notify.save_web_settings(conn, raw)
         conn.commit()
@@ -2218,6 +2247,27 @@ def notifications_save():
     password = (request.form.get("password") or "").strip()
     if password:
         notify.save_password(data_dir, password.replace(" ", "") if _APP_PASSWORD.fullmatch(password) else password)
+    from . import push
+
+    if request.form.get("remove_token"):
+        push.token_path(data_dir).unlink(missing_ok=True)
+    token = (request.form.get("push_token") or "").strip()
+    if token:
+        push.save_token(data_dir, token)
+    if action == "test_push":
+        try:
+            cfg = notify.config(settings, conn)
+            if not cfg or not push.target(cfg):
+                raise notify.NotifyError("phone alerts are off: add an ntfy link for them first.")
+            push.send(cfg, data_dir, "BalancePoint: test alert",
+                      ["Phone alerts work. Real ones come after the morning bank sync."], 3)
+        except (notify.NotifyError, personal.PersonalConfigError) as exc:
+            flash(f"Test alert not sent: {exc}", "error")
+        except Exception as exc:  # noqa: BLE001
+            flash(f"Test alert not sent: {type(exc).__name__}", "error")
+        else:
+            flash("Sent a test alert. Check that it reached your phone.", "ok")
+        return redirect(url_for(".notifications_page"))
     if action != "test":
         try:
             cfg = notify.config(settings, conn)

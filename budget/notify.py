@@ -36,7 +36,8 @@ PASSWORD_ENV = "BUDGET_SMTP_PASSWORD"
 WHEN = ("warnings", "daily", "weekly", "monthly")
 WEEKDAYS = tuple(calendar.day_name[i].lower() for i in range(7))  # monday .. sunday, date.weekday() order
 METHODS = ("email", "ntfy")
-KEYS = {"when", "weekday", "method", "app_url", "smtp_host", "smtp_port", "smtp_user", "to", "from", "ntfy_url"}
+KEYS = {"when", "weekday", "method", "app_url", "smtp_host", "smtp_port", "smtp_user", "to", "from", "ntfy_url",
+        "push_url", "push_alerts", "large_charge", "new_merchant_min", "bill_min"}  # push_*: phone alerts (push.py)
 MONTHLY_SENT_KEY = "notify_monthly_sent"  # settings: the month whose monthly message went out
 FAILURE_SENT_KEY = "notify_failure_sent"  # the day a sync failure was last reported
 WEEKLY_SENT_KEY = "notify_weekly_sent"    # settings: the ISO week ("2026-W40") whose weekly message went out
@@ -134,15 +135,39 @@ def check(raw, where, source="personal.toml"):
             raise PersonalConfigError(f'{where} needs from = "you@example.com" (or smtp_user as an email address).')
         cfg.update(smtp_host=raw["smtp_host"].strip(), smtp_port=port, smtp_user=user or None, to=to, sender=sender)
     else:
-        url = raw.get("ntfy_url")
-        parts = urllib.parse.urlsplit(url) if isinstance(url, str) else None
-        if not parts or parts.scheme not in ("http", "https") or not parts.netloc or len(parts.path.strip("/")) < 1:
-            raise PersonalConfigError(f'{where} needs ntfy_url = "https://ntfy.sh/<a long random topic>" '
-                                      "(or your own ntfy server).")
-        cfg["ntfy_url"] = url
+        cfg["ntfy_url"] = _ntfy_link(raw.get("ntfy_url"), where, "ntfy_url")
+    _check_push(raw, where, cfg)
     if cfg["app_url"] is not None and not isinstance(cfg["app_url"], str):
         raise PersonalConfigError(f"{where} app_url should be a link, like \"http://budget-mac:5000\".")
     return cfg
+
+
+def _ntfy_link(url, where, key):
+    parts = urllib.parse.urlsplit(url) if isinstance(url, str) else None
+    if not parts or parts.scheme not in ("http", "https") or not parts.netloc or len(parts.path.strip("/")) < 1:
+        raise PersonalConfigError(f'{where} needs {key} = "https://ntfy.sh/<a long random topic>" '
+                                  "(or your own ntfy server).")
+    return url
+
+
+def _check_push(raw, where, cfg):
+    """Phone alerts (push.py): push_url, which alerts (push_alerts, all when left out) and their thresholds."""
+    from . import push
+
+    if raw.get("push_url"):
+        cfg["push_url"] = _ntfy_link(raw["push_url"], where, "push_url")
+    alerts = raw.get("push_alerts")
+    if alerts is not None:
+        if not isinstance(alerts, list) or not all(a in push.KINDS for a in alerts):
+            raise PersonalConfigError(f"{where} push_alerts = {alerts!r}; use a list of: {', '.join(push.KINDS)}.")
+        cfg["push_alerts"] = list(alerts)
+    for key, default in push.DEFAULTS.items():
+        value = raw.get(key, default)
+        if isinstance(value, str) and value.strip().replace(".", "", 1).isdigit():
+            value = float(value)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+            raise PersonalConfigError(f"{where} {key} = {value!r}; use a dollar amount, like {default:.0f}.")
+        cfg[key] = float(value)
 
 
 def describe(cfg):
@@ -364,7 +389,7 @@ def send(cfg, data_dir, title, body):
     """Send by the configured method. Raises NotifyError with a reason that holds no secret."""
     if cfg["method"] == "email":
         return _send_email(cfg, data_dir, title, body)
-    return _send_ntfy(cfg, title, body)
+    return send_ntfy(cfg["ntfy_url"], title, body)
 
 
 def _send_email(cfg, data_dir, title, body):
@@ -400,10 +425,18 @@ def strip_login(url):
     return (urllib.parse.urlunsplit(parts._replace(netloc=host)), login) if at else (url, None)
 
 
-def _send_ntfy(cfg, title, body):
-    url, login = strip_login(cfg["ntfy_url"])
-    headers = {"Title": title.encode("ascii", "replace").decode(), "Tags": "moneybag"}
-    if login:  # a protected topic on your own server: ntfy takes the login as Basic auth
+def send_ntfy(link, title, body, token=None, priority=None, click=None):
+    """POST to an ntfy topic. A user:password in the link goes as a login; a token as a Bearer one."""
+    url, login = strip_login(link)
+    plain = title.translate(str.maketrans({"–": "-", "—": "-", "’": "'", "‘": "'", "“": '"', "”": '"', "…": "..."}))
+    headers = {"Title": plain.encode("ascii", "replace").decode(), "Tags": "moneybag"}
+    if priority:
+        headers["Priority"] = str(priority)
+    if click:
+        headers["Click"] = click
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    elif login:  # a protected topic on your own server: ntfy takes the login as Basic auth
         user, _, password = login.partition(":")
         pair = f"{urllib.parse.unquote(user)}:{urllib.parse.unquote(password)}"
         headers["Authorization"] = "Basic " + base64.b64encode(pair.encode("utf-8")).decode()
@@ -413,7 +446,8 @@ def _send_ntfy(cfg, title, body):
         with urllib.request.urlopen(request, timeout=TIMEOUT) as resp:
             resp.read()
     except urllib.error.HTTPError as exc:
-        raise NotifyError(f"ntfy server {host} answered {exc.code} {exc.reason}") from None
+        hint = " (check the access token)" if exc.code in (401, 403) else ""
+        raise NotifyError(f"ntfy server {host} answered {exc.code} {exc.reason}{hint}") from None
     except (urllib.error.URLError, OSError) as exc:
         raise NotifyError(f"couldn't reach ntfy server {host}: {getattr(exc, 'reason', exc)}") from None
 
@@ -439,30 +473,47 @@ def configured(settings, conn):
 
 
 def after_sync(settings, conn, data_dir, report=None, check=None, failure=None, today=None, out=print):
-    """run.py simplefin-sync's last step. With notifications off it does nothing at all. Never raises."""
+    """run.py simplefin-sync's last step: the regular message, then the phone alerts (push.py). With
+    notifications off it does nothing at all. Never raises."""
     if not configured(settings, conn):
         return False
     today = today or date.today()
     try:
         cfg = config(settings, conn)
-        if cfg is None:
-            return False
+    except PersonalConfigError as exc:
+        out(f"  Notification not sent: {exc}")
+        return False
+    if cfg is None:
+        return False
+    sent, email = _regular(cfg, conn, data_dir, report, check, failure, today, out)
+    try:
+        from . import push
+
+        push.run(conn, cfg, data_dir, today, report, check, failure, email=email, out=out)
+    except Exception as exc:  # noqa: BLE001  an alert must never fail the sync
+        out(f"  Phone alert not sent: {type(exc).__name__}")
+    return sent
+
+
+def _regular(cfg, conn, data_dir, report, check, failure, today, out):
+    """The regular message. (sent, (title, body) when it went by email, for the phone alert that mirrors it)."""
+    try:
         if failure and budgeting.get_setting(conn, FAILURE_SENT_KEY, cast=str) == today.isoformat():
-            return False  # hourly retries: one failure message a day is enough
+            return False, None  # hourly retries: one failure message a day is enough
         if cfg["when"] == "monthly" and budgeting.get_setting(conn, MONTHLY_SENT_KEY, cast=str) == today.isoformat()[:7]:
-            return False  # already sent this month (the Mac restarted on the 1st, say)
+            return False, None  # already sent this month (the Mac restarted on the 1st, say)
         if cfg["when"] == "weekly" and budgeting.get_setting(conn, WEEKLY_SENT_KEY, cast=str) == week_key(today):
-            return False  # already sent this week
+            return False, None  # already sent this week
         message = build(conn, cfg, today, report, check, failure)
         if message is None:
-            return False
+            return False, None
         send(cfg, data_dir, *message)
     except (NotifyError, PersonalConfigError) as exc:
         out(f"  Notification not sent: {exc}")
-        return False
+        return False, None
     except Exception as exc:  # noqa: BLE001  a notification must never fail the sync
         out(f"  Notification not sent: {type(exc).__name__}")
-        return False
+        return False, None
     if failure:
         budgeting.set_setting(conn, FAILURE_SENT_KEY, today.isoformat())
         conn.commit()
@@ -471,4 +522,4 @@ def after_sync(settings, conn, data_dir, report=None, check=None, failure=None, 
         budgeting.set_setting(conn, *sent)
         conn.commit()
     out(f"  Notification sent: {describe(cfg).rsplit(', ', 1)[0]}")
-    return True
+    return True, (message if cfg["method"] == "email" else None)
