@@ -46,7 +46,8 @@ ORDER_FILE = re.compile(r"order[ _.]?history.*\.csv$", re.IGNORECASE)
 MISSING = {"", "not available", "not applicable", "n/a"}
 REPORT_SHIPMENT = "order report"     # amazon_items.shipment of an order stored whole from the extension's CSV
 REPORT_COLUMNS = {"order id", "items", "date", "total"}
-REPORT_ITEM_COLUMNS = {"order id", "description", "price", "quantity"}
+REPORT_ITEM_COLUMNS = {"order id", "description", "quantity"}  # and a price: PRICE_COLUMNS
+PRICE_COLUMNS = ("price", "unit price")  # the extension's item price, by its older and newer (2026-12) name
 
 
 class AmazonFormatError(ValueError):
@@ -149,8 +150,9 @@ def parse_report_items(rows):
             quantity = max(int(float(get(row, "quantity") or 1)), 1)
         except ValueError:
             quantity = 1
+        price = next((get(row, k) for k in PRICE_COLUMNS if k in col), "")
         orders.setdefault(order_id, []).append(
-            (" ".join(get(row, "description").split()) or "(no name)", get(row, "asin"), quantity, _money(get(row, "price"))))
+            (" ".join(get(row, "description").split()) or "(no name)", get(row, "asin"), quantity, _money(price)))
     return orders
 
 
@@ -383,7 +385,8 @@ def _report_items_csv(filename, content):
     if filename.lower().endswith(".zip") or content[:2] == b"PK":
         return None
     rows = list(csv.reader(io.StringIO(content.decode("utf-8-sig", errors="replace"))))
-    if not rows or not REPORT_ITEM_COLUMNS <= {h.strip().lower() for h in rows[0]}:
+    header = {h.strip().lower() for h in rows[0]} if rows else set()
+    if not REPORT_ITEM_COLUMNS <= header or not header & set(PRICE_COLUMNS):
         return None
     return parse_report_items(rows)
 

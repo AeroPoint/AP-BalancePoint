@@ -313,3 +313,20 @@ def test_the_extensions_items_csv_shares_each_orders_total_by_price(conn, card):
 def test_share_out_adds_up_to_the_cent():
     assert amazon.share_out(10.00, [1, 1, 1]) == [3.33, 3.33, 3.34]
     assert amazon.share_out(9.99, [0, 0]) == [5.0, 4.99]
+
+
+def test_the_extensions_newer_items_csv_with_unit_and_total_price(conn, card):
+    """Its December 2026 layout names the price "unit price" (and adds "total price")."""
+    whole = charge(conn, card, "2026-10-31", -100.00)
+    amazon.import_upload(conn, "amazon_order_history.csv", report(
+        ("111-0000001", "2026-10-30", ["Toy truck", "Toilet wand refills"], "100.00", "")))
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["order id", "order url", "order date", "quantity", "description", "item url", "unit price",
+                     "total price", "subscribe & save", "ASIN", "category"])
+    writer.writerow(["111-0000001", "u", "2026-10-30", 2, "Toy truck", "u", "$30.00", "$60.00", "0", "B0TOY", "Toys"])
+    writer.writerow(["111-0000001", "u", "2026-10-30", 1, "Toilet wand refills", "u", "$20.00", "$20.00", "0", "B0WAND", "Home"])
+    got = amazon.import_upload(conn, "amazon_order_history (1).csv", out.getvalue().encode())
+    assert got["itemized"] == 1
+    assert [tuple(r) for r in conn.execute("SELECT product, total FROM amazon_items WHERE transaction_id = ? "
+                                           "ORDER BY total DESC", (whole,))] == [("Toy truck", 75.0), ("Toilet wand refills", 25.0)]
