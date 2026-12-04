@@ -3,8 +3,10 @@ Notifications page or in [notify] (or the regular message itself goes by ntfy).
 
 After each scheduled bank sync, notify.after_sync() calls run(), which sends at most one push per kind:
 
-  sync        the bank sync failed, a bank reported a problem, or an account stopped updating
-  charges     a large charge (large_charge, $500), or one at a merchant never seen before (new_merchant_min, $100)
+  sync        the bank sync failed, a bank reported a problem, an account stopped updating, or a bank's
+              balance is more than STALE_BALANCE_DAYS old (once per account and balance date)
+  charges     a large charge (large_charge, $500), or one at a merchant never seen before (new_merchant_min, $100);
+              a regular payment from the Recurring page at its usual price (a mortgage, rent) isn't news
   categories  a flexible category well past its usual month (its median over recent months), and the
               month's forecast warnings (flexible or fixed headed over target, the daily allowance low)
   bills       regular charges (bill_min, $25 or more) due in the next 3 days
@@ -27,9 +29,11 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from . import budgeting, reports
+from .rules import normalize
 
 KINDS = ("sync", "charges", "categories", "bills", "monthly", "email")
-KIND_LABELS = {"sync": "Bank sync problems", "charges": "Large or new-merchant charges",
+KIND_LABELS = {"sync": "Bank sync problems, and bank balances over 3 days old",
+               "charges": "Large or new-merchant charges (not regular payments at their usual price)",
                "categories": "Categories over their usual, and month warnings", "bills": "Bills due in the next 3 days",
                "monthly": "Monthly wrap-up on the 1st", "email": "The regular email: short ones in full, else \"check email\""}
 DEFAULTS = {"large_charge": 500.0, "new_merchant_min": 100.0, "bill_min": 25.0}
@@ -45,6 +49,8 @@ NEW_MERCHANT_DAYS = 7    # "never seen": no charge at that merchant before the w
 CATEGORY_OVER = 1.10     # a category this far past its usual...
 CATEGORY_MIN = 50.0      # ...and at least this many dollars past it, with a usual month of at least this much
 SHORT_LINES, SHORT_CHARS = 5, 400   # an email this short goes whole as a push
+STALE_BALANCE_DAYS = 3   # a bank's balance older than this (banks are usually a day behind) is worth a look
+KNOWN_PRICE = 0.35       # a charge within this share of a regular payment's usual price is that payment
 
 
 def target(cfg):
@@ -142,6 +148,43 @@ def sync_alert(report, failure, today):
     return title, lines, 4, [f"sync|{today}|{re.sub(r'[0-9]+', '#', line)}" for line in lines]  # once a day each
 
 
+def stale_balance_alert(conn, today, sent=()):
+    """Synced accounts whose bank balance is more than STALE_BALANCE_DAYS old: the bank (or the Bridge) has
+    stopped refreshing, so the app's balances and new charges are behind."""
+    rows = conn.execute(
+        """SELECT a.name, MAX(b.as_of) AS as_of FROM simplefin_accounts s JOIN accounts a ON a.id = s.account_id
+           JOIN balances b ON b.account_id = a.id AND b.source = 'simplefin' AND b.as_of IS NOT NULL
+           GROUP BY a.id ORDER BY a.sort, a.name""").fetchall()
+    by_day, keys = {}, []
+    for r in rows:
+        day = r["as_of"][:10]
+        key = f"stale|{r['name']}|{day}"  # once per account and balance date, not every day
+        if (today - date.fromisoformat(day)).days > STALE_BALANCE_DAYS and key not in sent:
+            by_day.setdefault(day, []).append(r["name"])
+            keys.append(key)
+    if not keys:
+        return None
+    lines = [f"{', '.join(names)}: from {_day(day)} ({(today - date.fromisoformat(day)).days} days old)"
+             for day, names in sorted(by_day.items())]
+    lines.append("The bank (or SimpleFIN Bridge) hasn't refreshed; balances and new charges are behind.")
+    n = len(keys)
+    return ("A bank balance is out of date" if n == 1 else f"{n} bank balances out of date"), lines, 3, keys, False
+
+
+def _regular(conn, today):
+    """{merchant (normalized): [usual prices]} of the Recurring page's active items."""
+    from . import recurring
+
+    out = {}
+    try:
+        for i in recurring.find(conn, today):
+            if not i["ignored"] and not i["stopped"]:
+                out.setdefault(i["key"].split("|")[0], []).append(i["typical"])
+    except Exception:  # noqa: BLE001  without it, every large charge is listed
+        pass
+    return out
+
+
 def charge_alert(conn, cfg, today, sent):
     """New charges since the last look: large ones, and new merchants. The first run only marks where it starts."""
     last = budgeting.get_setting(conn, LAST_ID_KEY, cast=int)
@@ -158,10 +201,13 @@ def charge_alert(conn, cfg, today, sent):
              AND COALESCE(c.kind, 'expense') = 'expense' AND t.date >= ? ORDER BY t.date, t.id""",
         (last, (today - timedelta(days=CHARGE_DAYS)).isoformat())).fetchall()
     lines, keys = [], []
+    regular = _regular(conn, today) if rows else {}
     for r in rows:
         key = f"charge|{r['name'].lower()}|{r['amount']:.2f}"
         if key in sent:  # the same charge again, now posted
             continue
+        if any(abs(r["amount"] - usual) <= KNOWN_PRICE * usual for usual in regular.get(normalize(r["name"]), [])):
+            continue  # a regular payment at its usual price
         before = (date.fromisoformat(r["date"]) - timedelta(days=NEW_MERCHANT_DAYS)).isoformat()
         seen = conn.execute("SELECT 1 FROM transactions WHERE name = ? AND id != ? AND date < ? LIMIT 1",
                             (r["name"], r["id"], before)).fetchone()
@@ -242,7 +288,7 @@ def monthly_alert(conn, today):
                          f"(aim: {retire['label']}).")
     except Exception:  # noqa: BLE001  the month without the odds beats no wrap-up
         pass
-    return f"{label} wrap-up", lines, 3, [f"monthly|{today:%Y-%m}"]
+    return f"{label} wrap-up", lines, 3, [f"monthly|{today:%Y-%m}"], False
 
 
 def email_alert(title, body):
@@ -272,6 +318,7 @@ def run(conn, cfg, data_dir, today, report=None, check=None, failure=None, email
     makers = []
     if "sync" in wanted:
         makers.append(lambda: sync_alert(report, failure, today))
+        makers.append(lambda: stale_balance_alert(conn, today, sent))
     if not failure:
         if "charges" in wanted:
             makers.append(lambda: charge_alert(conn, cfg, today, sent))
@@ -288,8 +335,8 @@ def run(conn, cfg, data_dir, today, report=None, check=None, failure=None, email
             alert = make()
             if not alert:
                 continue
-            title, lines, priority, keys = alert
-            if keys and len(keys) == len(lines):  # one key a line: send only the lines not sent before
+            title, lines, priority, keys, per_line = (*alert, True) if len(alert) == 4 else alert
+            if keys and per_line and len(keys) == len(lines):  # one key a line: send only the lines not sent before
                 new = [(k, line) for k, line in zip(keys, lines) if k not in sent]
                 if not new:
                     continue

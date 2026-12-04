@@ -184,3 +184,34 @@ def test_page_saves_alerts_and_token_write_only(app, client, conn, posts):
     client.post("/notifications", data={**form, "push_token": "", "action": "test_push"})
     assert posts[-1].get_header("Authorization") == f"Bearer {TOKEN}"
     assert posts[-1].get_header("Title") == "BalancePoint: test alert"
+
+
+def test_regular_payments_at_their_usual_price_are_not_news(conn, tmp_path, posts, monkeypatch):
+    monkeypatch.setattr(recurring, "still_due", lambda conn, today=None, pending=(): [])
+    monkeypatch.setattr(budgeting, "typical_flexible", lambda *a, **k: (None, {}, 0))
+    monkeypatch.setattr(recurring, "find", lambda conn, today=None: [
+        {"key": "MORTGAGE CO|monthly", "typical": 2246.07, "ignored": False, "stopped": False}])
+    a = account(conn, "Checking")
+    txn(conn, a, "2026-01-02", -40, name="Grocer")
+    run(conn, tmp_path)
+    txn(conn, a, "2026-03-09", -2246.07, name="Mortgage Co")    # the usual payment
+    txn(conn, a, "2026-03-09", -4100.00, name="Mortgage Co")    # far off its usual price: news
+    run(conn, tmp_path)
+    assert bodies(posts) == [("Charge to look at", "Mortgage Co: $4,100.00 on Mar 9 (new merchant)")]
+
+
+def test_stale_bank_balances_once_per_balance_date(conn, tmp_path, posts, quiet):
+    from budget import simplefin_import as sf
+
+    for name, as_of in (("Checking", "2026-03-05"), ("Card", "2026-03-05"), ("Savings", "2026-03-09")):
+        aid = account(conn, name)
+        sf.map_account(conn, f"ACT-{name}", aid, sync_from="2026-01-01")
+        sf.set_synced_balance(conn, aid, 100.0, as_of)
+    assert run(conn, tmp_path, today=date(2026, 3, 8))[0] == 0      # 3 days old: fine
+    assert run(conn, tmp_path, today=date(2026, 3, 9))[0] == 1
+    assert bodies(posts)[0] == ("2 bank balances out of date",
+                                "Card, Checking: from Mar 5 (4 days old)\n"
+                                "The bank (or SimpleFIN Bridge) hasn't refreshed; balances and new charges are behind.")
+    assert run(conn, tmp_path, today=date(2026, 3, 10))[0] == 0     # still the same balance: not again
+    assert run(conn, tmp_path, today=date(2026, 3, 14))[0] == 1     # Savings now too: only it is new
+    assert bodies(posts)[-1][0] == "A bank balance is out of date" and bodies(posts)[-1][1].startswith("Savings: from Mar 9")
