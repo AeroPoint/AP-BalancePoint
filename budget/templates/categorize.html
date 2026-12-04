@@ -13,6 +13,7 @@
   <nav class="seg" aria-label="Which transactions">
     <a href="{{ url_for('main.categorize') }}" class="{{ 'on' if mode == 'uncategorized' }}">Uncategorized ({{ uncategorized_count }})</a>
     <a href="{{ url_for('main.categorize', mode='guessed') }}" class="{{ 'on' if mode == 'guessed' }}">Guessed from card type ({{ guessed }})</a>
+    {% if to_check %}<a href="{{ url_for('main.transactions', flag='check') }}" title="Charges marked to check against their category's checkbox (on Transactions)">To check ({{ to_check }})</a>{% endif %}
   </nav>
 </header>
 

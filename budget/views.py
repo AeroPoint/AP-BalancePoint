@@ -756,7 +756,9 @@ def categorize():
                 suggested[t["id"]] = category_id
             elif lines and t["id"] in context["split_forms"]:
                 context["split_forms"][t["id"]] = {**context["split_forms"][t["id"]], "lines": lines}
+    to_check = conn.execute("SELECT COUNT(*) FROM transactions WHERE flag = 'check'").fetchone()[0]
     return render_template("categorize.html", groups=groups, mode=mode, categories=_categories(conn), guessed=guessed,
+                           to_check=to_check,
                            singles=singles, singles_total=len(single_ids), amazon_items=items,
                            amazon_suggested=suggested, **context)
 
