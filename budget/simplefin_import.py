@@ -6,7 +6,7 @@ account to a local one. After that, run.py simplefin-sync (daily, from sync-mac.
 through the same de-duplicated path a CSV upload uses (csv_import.store_transactions).
 
 Each mapped account keeps its own last_synced date, which only moves when its bank came back without an
-error. A run pulls from the oldest of those (less a few days of overlap), so a missed day, a computer
+error. A run pulls from the oldest of those (less 30 days of overlap, for late postings), so a missed day, a computer
 that was off for a week, or a bank that needed signing in again at the Bridge all catch up on their own.
 """
 import base64
@@ -25,7 +25,8 @@ from .rules import RuleEngine, normalize, sync_dates
 
 ACCESS_URL_FILE = "simplefin-access-url"  # in the data folder; a credential, so kept out of budget.db
 MAX_WINDOW_DAYS = 45                      # the Bridge's recommended longest span per /accounts call
-OVERLAP_DAYS = 5                          # re-read the last few days every run, for late postings
+OVERLAP_DAYS = 30                         # re-read the last month every run: banks post some charges and refunds
+                                          # a week or more after their date, and a shorter overlap missed them
 STALE_DAYS = 2                            # warn when an account's last good pull is older than this
 TRANSACTION_KINDS = ("checking", "savings", "credit", "cash")  # others sync their balance only
 PENDING_MATCH_DAYS = 10    # a pending charge's posted version shows up within this many days
