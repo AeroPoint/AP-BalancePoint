@@ -145,8 +145,10 @@ def test_outage_and_reauth_catch_up(bridge, conn, mapped):
     conn.execute("UPDATE simplefin_accounts SET last_synced = ? WHERE external_id = 'ACT-CARD'", ((TODAY - timedelta(days=20)).isoformat(),))
     bridge.errlist = [{"code": "gen.api", "msg": "Requested date range exceeds 45 days."},  # a notice, not a failure
                       {"code": "con.auth", "msg": "Sign in again", "conn_id": "CON-BANK"}]
+    before = len(bridge.requests)
     r = sf.sync(conn, bridge.url, TODAY)
-    assert bridge.requests[-1] == TODAY - timedelta(days=20 + sf.OVERLAP_DAYS)  # the oldest last pull, less the overlap
+    # From the oldest last pull, less the overlap (in more than one request when that's over 45 days).
+    assert min(bridge.requests[before:]) == TODAY - timedelta(days=20 + sf.OVERLAP_DAYS)
     last = dict(conn.execute("SELECT external_id, last_synced FROM simplefin_accounts").fetchall())
     assert last["ACT-CARD"] == (TODAY - timedelta(days=20)).isoformat() and last["ACT-401K"] == TODAY.isoformat()
     assert any(s["account"] == "Card" for s in r["stale"])
