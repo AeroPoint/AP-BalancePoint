@@ -19,7 +19,7 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import seed
+from . import amazon, seed
 from .csv_import import replace_spreadsheet_rows, store_transactions
 from .rules import RuleEngine, normalize, sync_dates
 
@@ -485,5 +485,7 @@ def sync(conn, access_url, today=None, since=None):
     conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                  (PENDING_NOW_KEY, json.dumps({"month": today.isoformat()[:7], "items": pending_now})))
     stale = [s for s in status(conn, today) if s["stale"]]
+    # Amazon orders imported before their charges posted get linked now, without uploading the file again.
+    amazon_matched = amazon.match(conn)
     return {"start": start, "end": today, "accounts": results, "unmapped": unmapped, "missing": missing,
-            "errors": errors, "stale": stale}
+            "errors": errors, "stale": stale, "amazon_matched": amazon_matched}

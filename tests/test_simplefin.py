@@ -140,6 +140,19 @@ def test_sync(bridge, conn, mapped):
     assert all(a["added"] == 0 for a in sf.sync(conn, bridge.url, TODAY)["accounts"])
 
 
+def test_sync_links_amazon_orders_imported_before_their_charge(bridge, conn, mapped):
+    day = (TODAY - timedelta(days=3)).isoformat()
+    conn.execute("""INSERT INTO amazon_items (order_id, order_date, ship_date, product, total)
+                    VALUES ('111-1', ?, ?, 'Board book', 30.00)""", (day, day))
+    r = sf.sync(conn, bridge.url, TODAY)  # the card's $30.00 charge, but it isn't an Amazon charge
+    assert r["amazon_matched"] == 0
+    bridge.accounts[1]["transactions"].append(posted(2, -30.00, "AMAZON MKTPL*AB12C"))
+    r = sf.sync(conn, bridge.url, TODAY)
+    assert r["amazon_matched"] == 1
+    tid = conn.execute("SELECT transaction_id FROM amazon_items WHERE order_id = '111-1'").fetchone()[0]
+    assert conn.execute("SELECT raw_description FROM transactions WHERE id = ?", (tid,)).fetchone()[0].startswith("AMAZON")
+
+
 def test_outage_and_reauth_catch_up(bridge, conn, mapped):
     sf.sync(conn, bridge.url, TODAY)
     conn.execute("UPDATE simplefin_accounts SET last_synced = ? WHERE external_id = 'ACT-CARD'", ((TODAY - timedelta(days=20)).isoformat(),))
