@@ -8,6 +8,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - Plan: a change can happen once a year ("Every year": only in its first month's month), like a spring break trip.
 - Projection lump sums can keep part of the money in another account (cash held in savings at a sale).
+- Bank sync links Amazon orders already on file to charges that posted after the upload, so the order
+  history doesn't need uploading again.
 - Notifications: phone alerts (ntfy) alongside the regular message, each sent once, chosen on the
   Notifications page: bank sync problems, large or new-merchant charges, flexible categories past their
   usual and the month's forecast warnings, bills due in the next 3 days, a monthly wrap-up with the goal
