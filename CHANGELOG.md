@@ -5,16 +5,26 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
 ### Added
 - Plan: a change can happen once a year ("Every year": only in its first month's month), like a spring break trip.
 - Projection lump sums can keep part of the money in another account (cash held in savings at a sale).
 - Bank sync links Amazon orders already on file to charges that posted after the upload, so the order
   history doesn't need uploading again.
 - Notifications: phone alerts (ntfy) alongside the regular message, each sent once, chosen on the
-  Notifications page: bank sync problems, large or new-merchant charges, flexible categories past their
+  Notifications page: bank sync problems (including a balance over 3 days old), large or new-merchant
+  charges (not regular payments at their usual price), flexible categories past their
   usual and the month's forecast warnings, bills due in the next 3 days, a monthly wrap-up with the goal
   and retirement odds, and the regular email (whole when short, else "check email"). An access token for
   your own ntfy server is saved write-only, or read from a macOS Keychain item.
+- Categorize: a "To check" link when charges are marked to check.
+
+### Changed
+- Bank sync re-reads the last 30 days on every run, so charges and refunds that post late are picked up.
+
+### Fixed
+- Amazon: the browser extension's newer items CSV ("unit price" in place of "price") is read.
 
 ## [0.4.0] - 2026-11-22
 
@@ -196,7 +206,8 @@ Everything up to the first public release.
 - `python run.py demo`: a made-up demo household (Pat and Sam Smith) in its own `demo-data/` folder.
 - Test suite on made-up data, run by GitHub Actions on macOS, Windows and Linux.
 
-[Unreleased]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.1.1...v0.2.0
