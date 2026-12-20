@@ -14,6 +14,7 @@ def test_backup_restores_everything_into_an_empty_folder(app, conn, tmp_path):
     (data / "personal.toml").write_text("[household]\n")
     (data / "uploads").mkdir(exist_ok=True)
     (data / "uploads" / "a.csv").write_text("x")
+    (data / ".git" / "refs" / "tags").mkdir(parents=True)  # empty folders come back too
     drive = tmp_path / "drive"
     drive.mkdir()
 
@@ -26,15 +27,31 @@ def test_backup_restores_everything_into_an_empty_folder(app, conn, tmp_path):
     assert ok, msg
     assert (new / "personal.toml").read_text() == "[household]\n"
     assert (new / "uploads" / "a.csv").read_text() == "x"
+    assert (new / ".git" / "refs" / "tags").is_dir()
     import sqlite3
     c = sqlite3.connect(new / "budget.db")
     try:
         assert c.execute("SELECT COUNT(*) FROM transactions WHERE amount = -12.34").fetchone()[0] == 1
     finally:
         c.close()
-    # A folder that already has a database is never restored over without --force.
+    # A folder whose database has transactions is never restored over without --force.
     ok, msg = drive_backup.restore(new, drive)
-    assert not ok and "already has a database" in msg
+    assert not ok and "already has transactions" in msg
+
+
+def test_restores_over_the_empty_database_the_app_just_made(app, conn, tmp_path, monkeypatch):
+    data, drive = tmp_path / "data", tmp_path / "drive"
+    drive.mkdir()
+    txn(conn, account(conn, "Checking"), "2026-12-01", -5.00)
+    conn.commit()
+    assert drive_backup.backup(data, drive)[0]
+    new = tmp_path / "fresh"
+    monkeypatch.setenv("BUDGET_DATA_DIR", str(new))
+    from budget import create_app
+    create_app()  # what `run.py drive-restore` does first: an empty database
+    assert (new / "budget.db").exists()
+    ok, msg = drive_backup.restore(new, drive)
+    assert ok, msg
 
 
 def test_keeps_only_the_newest(app, tmp_path, monkeypatch):

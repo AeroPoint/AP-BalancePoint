@@ -196,4 +196,8 @@ fi
 
 mkdir -p "$(dirname "$DONE")" && date > "$DONE"
 systemctl disable balancepoint-setup.service 2>/dev/null || true
-echo "== $(date '+%F %T') done. Open http://$(hostname)$([ "$PORT" = 80 ] || echo ":$PORT") on a phone with Tailscale on."
+if systemctl is-active -q balancepoint-setup-page; then
+  echo "== $(date '+%F %T') done. Open http://$(hostname).local on the home network to sign in to Tailscale."
+else
+  echo "== $(date '+%F %T') done. Open http://$(hostname)$([ "$PORT" = 80 ] || echo ":$PORT") on a phone with Tailscale on."
+fi

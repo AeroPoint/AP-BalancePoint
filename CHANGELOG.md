@@ -5,6 +5,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-20
+
+### Changed
+- Raspberry Pi: the update now applies each release's Pi settings too (`pi/system.sh`) and updates itself,
+  and it also checks 15 minutes after each start-up, so fixes to the Pi arrive with releases instead of a
+  new card.
+
+### Fixed
+- Raspberry Pi: a card made without Wi-Fi sets the Wi-Fi country, so the setup page can join Wi-Fi
+  (Raspberry Pi OS keeps Wi-Fi off until one is set).
+- Raspberry Pi: setup finishes an install a power cut interrupted.
+- Drive backups keep empty folders (data/'s git history needs them), and a restore replaces the empty
+  database a new setup starts with.
+
 ## [0.6.0] - 2026-12-20
 
 ### Added
@@ -218,7 +232,8 @@ Everything up to the first public release.
 - `python run.py demo`: a made-up demo household (Pat and Sam Smith) in its own `demo-data/` folder.
 - Test suite on made-up data, run by GitHub Actions on macOS, Windows and Linux.
 
-[Unreleased]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.3.0...v0.4.0

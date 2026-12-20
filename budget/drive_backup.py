@@ -76,6 +76,8 @@ def backup(data_dir, drive, keep=KEEP, device=None):
                 for root, dirs, files in os.walk(data_dir):
                     dirs.sort()
                     rel = Path(root).relative_to(data_dir)
+                    if rel != Path("."):  # folders too, even empty ones (git needs its empty refs/ folders)
+                        tar.add(root, arcname=str(Path("data") / rel), recursive=False)
                     for f in sorted(files):
                         if rel == Path(".") and f in SKIP:
                             continue
@@ -114,13 +116,15 @@ def status(data_dir, today=None):
 
 
 def restore(data_dir, drive, force=False):
-    """Put the newest backup back into data_dir. Refuses a data folder that already has a database."""
+    """Put the newest backup back into data_dir. Refuses a data folder whose database has transactions (the
+    app makes an empty one as soon as it starts, so an empty one is fine to replace)."""
     data_dir = Path(data_dir)
     found = backups(drive)
     if not found:
         return False, f"No backups in {Path(drive) / FOLDER}."
-    if (data_dir / "budget.db").exists() and not force:
-        return False, "This data folder already has a database; nothing was restored."
+    from .manage_data import _transactions_in
+    if (data_dir / "budget.db").exists() and _transactions_in(data_dir / "budget.db") and not force:
+        return False, "This data folder already has transactions; nothing was restored."
     newest = found[0]
     data_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=data_dir.parent) as tmp:
@@ -128,6 +132,8 @@ def restore(data_dir, drive, force=False):
             members = [m for m in tar.getmembers() if m.name.startswith("data/") and (m.isfile() or m.isdir())]
             tar.extractall(tmp, members=members, filter="data")
         unpacked = Path(tmp) / "data"
+        for leftover in ("budget.db-wal", "budget.db-shm"):  # the empty database's, never the restored one's
+            (data_dir / leftover).unlink(missing_ok=True)
         for root, _, files in os.walk(unpacked):
             rel = Path(root).relative_to(unpacked)
             (data_dir / rel).mkdir(parents=True, exist_ok=True)
