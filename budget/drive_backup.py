@@ -80,7 +80,7 @@ def backup(data_dir, drive, keep=KEEP, device=None):
                         if rel == Path(".") and f in SKIP:
                             continue
                         tar.add(Path(root) / f, arcname=str(Path("data") / rel / f), recursive=False)
-            with open(partial, "rb") as fh:
+            with open(partial, "ab") as fh:  # fsync needs a writable handle on Windows
                 os.fsync(fh.fileno())
         os.replace(partial, folder / name)
         for old in backups(drive)[keep:]:
