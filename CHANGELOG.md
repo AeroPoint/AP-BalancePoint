@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-20
+
 ### Added
 - Raspberry Pi: a card made without any secrets opens a one-time setup page at http://budget.local on the
   home network, to sign in to the owner's own Tailscale (link and QR code) and join Wi-Fi; it then turns
@@ -216,7 +218,8 @@ Everything up to the first public release.
 - `python run.py demo`: a made-up demo household (Pat and Sam Smith) in its own `demo-data/` folder.
 - Test suite on made-up data, run by GitHub Actions on macOS, Windows and Linux.
 
-[Unreleased]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/AeroPoint/AP-BalancePoint/compare/v0.2.0...v0.3.0
