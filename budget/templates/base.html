@@ -107,6 +107,9 @@
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for kind, message in messages %}<p class="flash {{ kind }}" role="status">{{ message }}</p>{% endfor %}
     {% endwith %}
+    {% if drive_backup and drive_backup.warning and endpoint != 'main.manage_data_page' %}
+    <p class="flash error" role="status">Backup drive: {{ drive_backup.warning }} <a href="{{ url_for('main.manage_data_page') }}">Details</a></p>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 </div>

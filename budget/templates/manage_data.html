@@ -9,6 +9,16 @@
   </div>
 </header>
 
+{% if drive_backup %}
+<section class="panel">
+  <div class="panel-head"><h2>Backup drive</h2>
+    <p class="muted">Every week the whole data folder is copied to the USB backup drive, and the newest 6 copies are kept there.
+      A Raspberry Pi set up from a new boot drive with the backup drive plugged in starts from the newest copy (README: Back up to a USB drive).</p></div>
+  {% if drive_backup.warning %}<p class="flash error">{{ drive_backup.warning }}</p>{% endif %}
+  <p>Last backup: {{ drive_backup.last_ok or 'none yet' }}{% if drive_backup.age is not none %} ({{ 'today' if drive_backup.age == 0 else drive_backup.age ~ (' day' if drive_backup.age == 1 else ' days') ~ ' ago' }}){% endif %}.</p>
+</section>
+{% endif %}
+
 <section class="panel">
   <div class="panel-head"><h2>Restore points</h2>
     <p class="muted">The newest {{ keep }} are kept, on this computer only. Restoring puts the whole database back as it was then,

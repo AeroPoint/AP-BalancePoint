@@ -54,7 +54,7 @@ diskutil mount -mountPoint "$boot" "${dev}s1" >/dev/null
 
 echo "Writing the first-boot settings..."
 mkdir -p "$boot/balancepoint"
-cp pi/setup.sh pi/update.sh pi/setup_page.py "$boot/balancepoint/"
+cp pi/setup.sh pi/update.sh pi/setup_page.py pi/backup-drive.sh "$boot/balancepoint/"
 printf 'APP_USER=budget\nREPO=%s\nPORT=80\n' "${PI_REPO:-https://github.com/AeroPoint/AP-BalancePoint.git}" > "$boot/balancepoint/settings.env"
 [ -z "$PI_TAILSCALE_KEY" ] || printf '%s' "$PI_TAILSCALE_KEY" > "$boot/balancepoint/tailscale-authkey"
 [ -z "$PI_SIMPLEFIN_TOKEN" ] || printf '%s' "$PI_SIMPLEFIN_TOKEN" > "$boot/balancepoint/simplefin-token"

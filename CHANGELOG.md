@@ -9,6 +9,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Raspberry Pi: a card made without any secrets opens a one-time setup page at http://budget.local on the
   home network, to sign in to the owner's own Tailscale (link and QR code) and join Wi-Fi; it then turns
   itself off and the app takes over. `none` at the SSH key question makes a card with no SSH.
+- Backups to a USB drive: `run.py drive-backup` copies the whole data folder to a drive as one dated file,
+  keeping the newest 6, and `drive-restore` puts the newest back. On a Pi, a drive named BPBACKUP is backed
+  up to every Sunday, and a new boot drive starts from the newest backup. Manage data shows the last backup,
+  and every page warns when the drive is missing or the backup is over a week old (nothing is shown until
+  a drive has been used once).
 
 ## [0.5.0] - 2026-12-19
 

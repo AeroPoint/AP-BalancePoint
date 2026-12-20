@@ -56,6 +56,15 @@ tag=$(as_app git -C "$APP" tag -l 'v*' --sort=-v:refname | head -1)
 echo "Version: ${tag:-main}"
 [ -x "$APP/.venv/bin/python" ] || as_app python3 -m venv "$APP/.venv"
 as_app "$APP/.venv/bin/python" -m pip install -q -r "$APP/requirements.txt"
+# A new boot drive with the backup drive plugged in: start from its newest backup (pi/backup-drive.sh).
+if [ ! -e "$APP/data/budget.db" ] && [ -e /dev/disk/by-label/BPBACKUP ] && grep -q drive-restore "$APP/run.py"; then
+  echo "Restoring the newest backup from the backup drive..."
+  mkdir -p /mnt/bp-restore
+  mount -o ro LABEL=BPBACKUP /mnt/bp-restore
+  as_app mkdir -p "$APP/data"
+  (cd "$APP" && as_app .venv/bin/python run.py drive-restore --from /mnt/bp-restore) || echo "Couldn't restore; starting empty."
+  umount /mnt/bp-restore
+fi
 if [ ! -d "$APP/data/.git" ]; then   # data/ is its own git repo: snapshots before and after syncs and updates
   as_app mkdir -p "$APP/data"
   as_app git -C "$APP/data" init -q
@@ -86,6 +95,7 @@ print("Bank sync connected; pick which account is which on the Bank sync page.")
 fi
 
 echo "Starting services..."
+[ ! -f "$CARD/backup-drive.sh" ] || APP_USER=$APP_USER APP=$APP bash "$CARD/backup-drive.sh"
 cat > /etc/systemd/system/balancepoint.service <<EOF
 [Unit]
 Description=BalancePoint budget app

@@ -168,6 +168,14 @@ def main():
     sub.add_parser("notify-test", help="send a test notification with today's numbers (Notifications page or [notify] in personal.toml)")
     sub.add_parser("backup-check", help="exit 0 if data/budget.db is fine to commit as the newest backup, 3 if it "
                    "lost most of its transactions without an Erase everything (for sync-mac.sh)")
+    dback = sub.add_parser("drive-backup", help="back up the whole data folder to a drive, keeping the newest few "
+                           "(README: Back up to a USB drive)")
+    dback.add_argument("--to", required=True, help="where the drive is mounted")
+    dback.add_argument("--keep", type=int, default=6, help="backups kept on the drive (default 6)")
+    dback.add_argument("--device", help="the drive's device path; if it's missing the drive is reported missing")
+    drest = sub.add_parser("drive-restore", help="put the newest drive backup into an empty data folder")
+    drest.add_argument("--from", dest="source", required=True, help="where the backup drive is mounted")
+    drest.add_argument("--force", action="store_true", help="restore over an existing database")
     sub.add_parser("notify-setup-password", help="save the SMTP password for email notifications (only you can read it)")
     demo = sub.add_parser("demo", help="build a made-up household in its own folder (never your real data) to try the app")
     demo.add_argument("--dir", default="demo-data", help="folder for the demo (default: demo-data)")
@@ -337,6 +345,16 @@ def main():
         ok, message = manage_data.backup_check(Path(app.config["DATABASE"]).parent)
         print(("  backup check: " if ok else "  WARNING: backup held back: ") + message)
         sys.exit(0 if ok else 3)
+    elif args.command in ("drive-backup", "drive-restore"):
+        from budget import drive_backup
+
+        data_dir = Path(app.config["DATABASE"]).parent
+        if args.command == "drive-backup":
+            ok, message = drive_backup.backup(data_dir, args.to, keep=args.keep, device=args.device)
+        else:
+            ok, message = drive_backup.restore(data_dir, args.source, force=args.force)
+        print(message)
+        sys.exit(0 if ok else 1)
     elif args.command == "notify-test":
         from budget import budgeting, notify
 

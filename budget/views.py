@@ -10,7 +10,7 @@ from uuid import uuid4
 from flask import Blueprint, Response, current_app, flash, jsonify, redirect, render_template, request, url_for
 from werkzeug.utils import secure_filename
 
-from . import amazon, blackjack, budgeting, business, manage_data, personal, projection, recurring, reports, seed, simplefin_import, splits, tax
+from . import amazon, blackjack, budgeting, business, drive_backup, manage_data, personal, projection, recurring, reports, seed, simplefin_import, splits, tax
 from .balances import load_ledgers, loan_balance, loan_payment, month_end, month_range
 from .csv_import import BAD_DATES_NOTE, CsvFormatError, flips_sign, parse_csv, replace_spreadsheet_rows, store_transactions
 from .db import get_db, merge_category
@@ -183,7 +183,8 @@ def features(conn):
 def inject_nav():
     conn = get_db()
     count = conn.execute("SELECT COUNT(*) FROM transactions WHERE category_id IS NULL").fetchone()[0]
-    return {"uncategorized_count": count, "endpoint": request.endpoint, "features": features(conn)}
+    return {"uncategorized_count": count, "endpoint": request.endpoint, "features": features(conn),
+            "drive_backup": drive_backup.status(_sf_data_dir())}
 
 
 # ---------------------------------------------------------------- dashboard & trends

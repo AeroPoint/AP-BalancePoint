@@ -204,6 +204,23 @@ their Wi-Fi so the cable can come out. Once Tailscale is connected the page turn
 takes its place. They then disable key expiry for the Pi in Tailscale's admin page (Machines, the Pi, the
 menu), so it never drops off their network, and connect their banks on **Bank sync**.
 
+### Back up to a USB drive
+
+A Pi can back its data up every week to a USB drive left plugged into it. Name the drive **BPBACKUP**
+(FAT32 or exFAT; on a Mac, Disk Utility, Erase, the name BPBACKUP, format ExFAT) and plug it in. Every
+Sunday at 2:30 the whole data folder (the database, settings, the bank connection, uploads and data/'s
+history) goes to `BalancePoint-backups/` on the drive as one dated file, and the newest 6 are kept. Manage
+data shows the last backup, and every page warns when the drive has gone missing or the last backup is over
+a week old. Until a drive has been used once, nothing is shown. The backups aren't encrypted: they hold what
+the Pi holds, in the same house.
+
+**If the boot drive dies:** make a new card the same way, plug in both it and the backup drive, and power
+on. The first boot starts from the newest backup instead of empty, bank connection included.
+
+New cards set this up on their own. On a Pi set up before it existed, run once over SSH:
+`sudo bash ~budget/BalancePoint/pi/backup-drive.sh`. Anywhere else, `python run.py drive-backup --to <folder>`
+does the same backup (and `drive-restore --from <folder>` puts the newest one into an empty data folder).
+
 ### Run it with Docker
 
 ```
