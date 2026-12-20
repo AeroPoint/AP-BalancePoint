@@ -27,8 +27,11 @@ def test_backup_restores_everything_into_an_empty_folder(app, conn, tmp_path):
     assert (new / "personal.toml").read_text() == "[household]\n"
     assert (new / "uploads" / "a.csv").read_text() == "x"
     import sqlite3
-    with sqlite3.connect(new / "budget.db") as c:
+    c = sqlite3.connect(new / "budget.db")
+    try:
         assert c.execute("SELECT COUNT(*) FROM transactions WHERE amount = -12.34").fetchone()[0] == 1
+    finally:
+        c.close()
     # A folder that already has a database is never restored over without --force.
     ok, msg = drive_backup.restore(new, drive)
     assert not ok and "already has a database" in msg

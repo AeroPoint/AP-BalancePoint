@@ -63,9 +63,13 @@ def backup(data_dir, drive, keep=KEEP, device=None):
         with tempfile.TemporaryDirectory() as tmp:
             snap = Path(tmp) / "budget.db"
             src = data_dir / "budget.db"
-            if src.exists():
-                with sqlite3.connect(src) as source, sqlite3.connect(snap) as target:
+            if src.exists():  # closed explicitly: `with` on a connection only commits, and Windows can't
+                source, target = sqlite3.connect(src), sqlite3.connect(snap)  # delete or read a file left open
+                try:
                     source.backup(target)
+                finally:
+                    source.close()
+                    target.close()
             with tarfile.open(partial, "w:gz") as tar:
                 if snap.exists():
                     tar.add(snap, arcname="data/budget.db")
