@@ -23,6 +23,7 @@ curl -fsS -o /dev/null https://github.com || { echo "No internet yet; trying aga
 
 echo "Installing packages..."
 export DEBIAN_FRONTEND=noninteractive
+dpkg --configure -a || true   # finish an install a power cut interrupted, or apt refuses to run
 apt-get update -q
 apt-get install -y -q git python3-venv unattended-upgrades qrencode avahi-daemon   # security updates on their own; the setup page's QR code and <name>.local
 
