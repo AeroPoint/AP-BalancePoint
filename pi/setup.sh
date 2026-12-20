@@ -24,7 +24,7 @@ curl -fsS -o /dev/null https://github.com || { echo "No internet yet; trying aga
 echo "Installing packages..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q git python3-venv unattended-upgrades   # unattended-upgrades: security updates on their own
+apt-get install -y -q git python3-venv unattended-upgrades qrencode avahi-daemon   # security updates on their own; the setup page's QR code and <name>.local
 
 # Tailscale from its own signed package repository (the same steps as https://tailscale.com/install.sh).
 if ! command -v tailscale >/dev/null; then
@@ -63,6 +63,7 @@ if [ ! -d "$APP/data/.git" ]; then   # data/ is its own git repo: snapshots befo
   as_app git -C "$APP/data" config user.email "balancepoint@$(hostname)"
 fi
 install -m 755 "$CARD/update.sh" /usr/local/sbin/balancepoint-update
+[ ! -f "$CARD/setup_page.py" ] || install -m 755 "$CARD/setup_page.py" /usr/local/sbin/balancepoint-setup-page
 
 # A SimpleFIN setup token on the card: claim it (it works once) and keep only the access, as Bank sync would.
 # Exit 2 = never reached SimpleFIN, so the token is still good: keep it and let the service try again.
@@ -149,8 +150,30 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+# Made without an auth key: until the owner signs in to their own Tailscale, a one-time setup page holds
+# port 80 on the home network (pi/setup_page.py), then hands it to the app and turns itself off.
+cat > /etc/systemd/system/balancepoint-setup-page.service <<EOF
+[Unit]
+Description=BalancePoint one-time setup page (Tailscale sign-in, Wi-Fi)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/sbin/balancepoint-setup-page --port $PORT --hostname $(hostname)
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
 systemctl daemon-reload
-systemctl enable --now balancepoint.service balancepoint-sync.timer balancepoint-update.timer
+systemctl enable --now balancepoint-sync.timer balancepoint-update.timer
+if tailscale status --json 2>/dev/null | grep -q '"BackendState": *"Running"' || [ ! -x /usr/local/sbin/balancepoint-setup-page ]; then
+  systemctl enable --now balancepoint.service
+else
+  echo "Tailscale isn't signed in yet: the setup page is at http://$(hostname).local on the home network."
+  systemctl enable --now balancepoint-setup-page.service
+fi
 
 mkdir -p "$(dirname "$DONE")" && date > "$DONE"
 systemctl disable balancepoint-setup.service 2>/dev/null || true

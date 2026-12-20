@@ -5,7 +5,7 @@
 #   scripts/make-pi-image.sh <raspios-lite-arm64.img.xz> [output.img]
 #
 # Asks for the Wi-Fi, a Tailscale auth key, a SimpleFIN setup token and an SSH public key (all but the Wi-Fi
-# optional); or set them beforehand as PI_WIFI_NAME, PI_WIFI_PASSWORD, PI_TAILSCALE_KEY, PI_SIMPLEFIN_TOKEN, PI_SSH_KEY_FILE, PI_HOSTNAME, PI_TIMEZONE, PI_COUNTRY.
+# optional); or set them beforehand as PI_WIFI_NAME, PI_WIFI_PASSWORD, PI_TAILSCALE_KEY, PI_SIMPLEFIN_TOKEN, PI_SSH_KEY_FILE (none: no SSH), PI_HOSTNAME, PI_TIMEZONE, PI_COUNTRY.
 # Flash the result with Raspberry Pi Imager (Operating System -> Use custom; say No to "OS customisation",
 # which would replace these settings) or any image writer. The image holds the Wi-Fi password, the
 # Tailscale key and the SimpleFIN token: delete it once the card is made.
@@ -37,11 +37,12 @@ ask PI_COUNTRY "Wi-Fi country code" US
 ask PI_TIMEZONE "Time zone" "$mac_tz"
 ask PI_TAILSCALE_KEY "Tailscale auth key (admin console -> Settings -> Keys; empty to skip)" "" secret
 ask PI_SIMPLEFIN_TOKEN "SimpleFIN setup token (bridge.simplefin.org; empty: paste it on Bank sync later)" "" secret
-ask PI_SSH_KEY_FILE "SSH public key for maintenance (empty: no SSH)" "$(ls ~/.ssh/id_ed25519.pub 2>/dev/null || true)"
+ask PI_SSH_KEY_FILE "SSH public key for maintenance (none: no SSH)" "$(ls ~/.ssh/id_ed25519.pub 2>/dev/null || true)"
+[ "$PI_SSH_KEY_FILE" != none ] || PI_SSH_KEY_FILE=
 [[ "$PI_HOSTNAME" =~ ^[a-z][a-z0-9-]{0,30}$ ]] || { echo "The name: lower-case letters, digits and hyphens." >&2; exit 1; }
 [ -z "$PI_SSH_KEY_FILE" ] || [ -s "$PI_SSH_KEY_FILE" ] || { echo "No SSH key at $PI_SSH_KEY_FILE." >&2; exit 1; }
 [ -n "$PI_WIFI_NAME" ] || echo "No Wi-Fi: the Pi needs an Ethernet cable."
-[ -n "$PI_TAILSCALE_KEY" ] || echo "No Tailscale key: the app will only answer on the Pi itself until Tailscale is set up by hand."
+[ -n "$PI_TAILSCALE_KEY" ] || echo "No Tailscale key: on first boot a setup page at http://$PI_HOSTNAME.local (home network) signs in to their own Tailscale."
 
 echo "Unpacking $src..."
 xz -dc "$src" > "$out"
@@ -53,7 +54,7 @@ diskutil mount -mountPoint "$boot" "${dev}s1" >/dev/null
 
 echo "Writing the first-boot settings..."
 mkdir -p "$boot/balancepoint"
-cp pi/setup.sh pi/update.sh "$boot/balancepoint/"
+cp pi/setup.sh pi/update.sh pi/setup_page.py "$boot/balancepoint/"
 printf 'APP_USER=budget\nREPO=%s\nPORT=80\n' "${PI_REPO:-https://github.com/AeroPoint/AP-BalancePoint.git}" > "$boot/balancepoint/settings.env"
 [ -z "$PI_TAILSCALE_KEY" ] || printf '%s' "$PI_TAILSCALE_KEY" > "$boot/balancepoint/tailscale-authkey"
 [ -z "$PI_SIMPLEFIN_TOKEN" ] || printf '%s' "$PI_SIMPLEFIN_TOKEN" > "$boot/balancepoint/simplefin-token"

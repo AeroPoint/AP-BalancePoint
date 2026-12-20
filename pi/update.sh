@@ -7,6 +7,7 @@ set -uo pipefail
 : "${APP_USER:?}" "${APP:?}" "${PORT:=80}"
 as_app() { runuser -u "$APP_USER" -- "$@"; }
 cd "$APP" || exit 1
+systemctl is-enabled -q balancepoint || { echo "Not set up yet (the setup page is still waiting); trying next week."; exit 0; }
 
 as_app git fetch -q --tags origin || { echo "Couldn't reach GitHub; trying next week."; exit 0; }
 new=$(as_app git tag -l 'v*' --sort=-v:refname | head -1)

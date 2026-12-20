@@ -196,6 +196,14 @@ release tags only, and back to the old version if the new one doesn't start). If
 SSH, if you added a key, takes only that key, and reaches the Pi only when they share it with you
 from Tailscale's admin page (Machines, the Pi, Share), which they can undo.
 
+**Without handling any of their secrets:** make the card with every secret left empty (no Wi-Fi, no auth
+key, no SimpleFIN token, `none` for SSH). They plug the Pi into their router with an Ethernet cable; about
+15 minutes later a one-time setup page opens at `http://budget.local` on their home network
+(`pi/setup_page.py`). On it they sign in to their own Tailscale account (a link and a QR code) and can join
+their Wi-Fi so the cable can come out. Once Tailscale is connected the page turns itself off and the app
+takes its place. They then disable key expiry for the Pi in Tailscale's admin page (Machines, the Pi, the
+menu), so it never drops off their network, and connect their banks on **Bank sync**.
+
 ### Run it with Docker
 
 ```

@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Raspberry Pi: a card made without any secrets opens a one-time setup page at http://budget.local on the
+  home network, to sign in to the owner's own Tailscale (link and QR code) and join Wi-Fi; it then turns
+  itself off and the app takes over. `none` at the SSH key question makes a card with no SSH.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added
