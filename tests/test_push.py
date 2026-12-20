@@ -1,5 +1,6 @@
 """Phone alerts (push.py): each sent once, never on the network, the token never shown."""
 import json
+import os
 from datetime import date
 
 import pytest
@@ -136,7 +137,8 @@ def test_chosen_kinds_only(conn, tmp_path, posts, quiet):
 
 def test_token_from_keychain_never_shown(conn, tmp_path, posts, quiet, monkeypatch, capsys):
     push.save_token(tmp_path, "keychain:Shared ntfy|alerts")
-    assert (tmp_path / push.TOKEN_FILE).stat().st_mode & 0o077 == 0
+    if os.name != "nt":  # only this user can read it (Windows has no such mode bits)
+        assert (tmp_path / push.TOKEN_FILE).stat().st_mode & 0o077 == 0
     assert push.TOKEN_FILE in (tmp_path / ".gitignore").read_text()
     calls = []
 
