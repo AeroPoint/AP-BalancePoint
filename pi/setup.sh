@@ -191,6 +191,9 @@ else
   systemctl enable --now balancepoint-setup-page.service
 fi
 
+# The release's own Pi settings (newer releases can change them; the update re-applies them each time).
+[ ! -f "$APP/pi/system.sh" ] || APP_USER=$APP_USER APP=$APP PORT=$PORT bash "$APP/pi/system.sh"
+
 mkdir -p "$(dirname "$DONE")" && date > "$DONE"
 systemctl disable balancepoint-setup.service 2>/dev/null || true
 echo "== $(date '+%F %T') done. Open http://$(hostname)$([ "$PORT" = 80 ] || echo ":$PORT") on a phone with Tailscale on."
