@@ -21,6 +21,11 @@ echo "Waiting for the internet..."
 for _ in $(seq 60); do curl -fsS -o /dev/null https://github.com && break; sleep 10; done
 curl -fsS -o /dev/null https://github.com || { echo "No internet yet; trying again soon."; exit 1; }
 
+# Raspberry Pi OS keeps Wi-Fi switched off until a country is set; a card made without Wi-Fi never sets one,
+# and the setup page's Wi-Fi option needs it.
+if [ -n "${COUNTRY:-}" ] && command -v raspi-config >/dev/null; then raspi-config nonint do_wifi_country "$COUNTRY" || true; fi
+rfkill unblock wifi 2>/dev/null || true
+
 echo "Installing packages..."
 export DEBIAN_FRONTEND=noninteractive
 dpkg --configure -a || true   # finish an install a power cut interrupted, or apt refuses to run

@@ -64,6 +64,7 @@ def qr_svg(text):
 
 
 def wifi_networks():
+    run(["rfkill", "unblock", "wifi"], timeout=10)  # off until a country is set; setup.sh sets one
     r = run(["nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "--rescan", "auto"], timeout=20)
     names = []
     for line in r.stdout.splitlines():
